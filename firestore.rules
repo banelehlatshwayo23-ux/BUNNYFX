@@ -1,0 +1,291 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'accountBalance', 'accountCurrency',
+          'defaultRiskPercent', 'brokerName', 'brokerAccountType',
+          'defaultMinLotSize', 'defaultLotStep', 'xauContractSize',
+          'forexContractSize', 'nas100ContractSize', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'accountBalance', 'accountCurrency',
+          'defaultRiskPercent', 'brokerName', 'brokerAccountType',
+          'defaultMinLotSize', 'defaultMaxLotSize', 'defaultLotStep', 'xauContractSize',
+          'forexContractSize', 'nas100ContractSize', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.accountBalance is number && data.accountBalance >= 1 && data.accountBalance <= 100000000
+        && data.accountCurrency in ['USD', 'EUR', 'GBP', 'ZAR', 'JPY']
+        && data.defaultRiskPercent is number && data.defaultRiskPercent >= 0.1 && data.defaultRiskPercent <= 10
+        && data.brokerName is string && data.brokerName.size() >= 1 && data.brokerName.size() <= 80
+        && data.brokerAccountType in ['RCG Markets', 'Standard', 'Mini', 'Micro', 'Cent']
+        && data.defaultMinLotSize is number && data.defaultMinLotSize >= 0.001 && data.defaultMinLotSize <= 10
+        && (!('defaultMaxLotSize' in data) || (data.defaultMaxLotSize is number && data.defaultMaxLotSize >= 0.01 && data.defaultMaxLotSize <= 500))
+        && data.defaultLotStep is number && data.defaultLotStep >= 0.001 && data.defaultLotStep <= 10
+        && data.xauContractSize is number && data.xauContractSize >= 1 && data.xauContractSize <= 1000
+        && data.forexContractSize is number && data.forexContractSize >= 100 && data.forexContractSize <= 1000000
+        && data.nas100ContractSize is number && data.nas100ContractSize >= 0.1 && data.nas100ContractSize <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysis(data) {
+      return data.keys().hasAll([
+          'userId', 'instrument', 'marketCategory', 'overallBias',
+          'consistencyStatus', 'consistencyNotes', 'currentPrice',
+          'executiveSummary', 'timeframeReports', 'opportunityCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'instrument', 'marketCategory', 'overallBias',
+          'consistencyStatus', 'consistencyNotes', 'currentPrice',
+          'noTradeReason', 'executiveSummary', 'timeframeReports',
+          'opportunityCount', 'createdAt'
+        ])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == request.auth.uid
+        && data.instrument is string && data.instrument.size() >= 1 && data.instrument.size() <= 24
+        && data.marketCategory in ['XAUUSD', 'FOREX', 'NAS100']
+        && data.overallBias in ['BULLISH', 'BEARISH', 'NEUTRAL', 'CONFLICTING']
+        && data.consistencyStatus in ['VALID', 'WARNING', 'MISMATCH']
+        && data.consistencyNotes is string && data.consistencyNotes.size() <= 1000
+        && data.currentPrice is number && data.currentPrice >= 0
+        && (!('noTradeReason' in data) || (data.noTradeReason is string && data.noTradeReason.size() <= 1000))
+        && data.executiveSummary is string && data.executiveSummary.size() >= 1 && data.executiveSummary.size() <= 2000
+        && data.timeframeReports is list && data.timeframeReports.size() >= 1 && data.timeframeReports.size() <= 4
+        && data.timeframeReports[0] is map
+        && data.opportunityCount is number && data.opportunityCount >= 0 && data.opportunityCount <= 2
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOpportunity(data) {
+      return data.keys().hasAll([
+          'userId', 'analysisId', 'rank', 'instrument', 'marketCategory',
+          'orderType', 'entryPrice', 'stopLoss', 'tp1', 'tp2', 'tp3',
+          'riskToReward', 'setupQuality', 'conditionalTrigger',
+          'invalidationCriteria', 'smcFactors', 'recommendedLots',
+          'riskAmount', 'riskPercent', 'minLotCheckPassed', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'analysisId', 'rank', 'instrument', 'marketCategory',
+          'orderType', 'entryPrice', 'stopLoss', 'tp1', 'tp2', 'tp3',
+          'riskToReward', 'setupQuality', 'conditionalTrigger',
+          'invalidationCriteria', 'smcFactors', 'recommendedLots',
+          'riskAmount', 'riskPercent', 'estimatedRiskUsd', 'estimatedRiskAccount',
+          'accountCurrency', 'riskUsdAtMinLot', 'riskAccountAtMinLot',
+          'fxRateUsed', 'fxRatePair', 'fxRateSource', 'fxRateTimestamp',
+          'conversionAvailable', 'contractSizeUsed', 'minLotSizeUsed',
+          'minLotCheckPassed', 'minLotWarning', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == request.auth.uid
+        && data.analysisId is string && isValidId(data.analysisId)
+        && data.rank is number && (data.rank == 1 || data.rank == 2)
+        && data.instrument is string && data.instrument.size() >= 1 && data.instrument.size() <= 24
+        && data.marketCategory in ['XAUUSD', 'FOREX', 'NAS100']
+        && data.orderType in ['BUY STOP', 'SELL STOP', 'BUY LIMIT', 'SELL LIMIT']
+        && data.entryPrice is number && data.entryPrice > 0
+        && data.stopLoss is number && data.stopLoss > 0
+        && data.tp1 is number && data.tp1 > 0
+        && data.tp2 is number && data.tp2 > 0
+        && data.tp3 is number && data.tp3 > 0
+        && data.riskToReward is number && data.riskToReward >= 0 && data.riskToReward <= 100
+        && data.setupQuality in ['A+', 'A', 'B']
+        && data.conditionalTrigger is string && data.conditionalTrigger.size() >= 1 && data.conditionalTrigger.size() <= 600
+        && data.invalidationCriteria is string && data.invalidationCriteria.size() >= 1 && data.invalidationCriteria.size() <= 600
+        && data.smcFactors is list && data.smcFactors.size() >= 1 && data.smcFactors.size() <= 10
+        && data.smcFactors[0] is string && data.smcFactors[0].size() <= 160
+        && data.recommendedLots is number && data.recommendedLots >= 0 && data.recommendedLots <= 1000
+        && data.riskAmount is number && data.riskAmount >= 0 && data.riskAmount <= 10000000
+        && data.riskPercent is number && data.riskPercent >= 0 && data.riskPercent <= 10
+        && (!('estimatedRiskUsd' in data) || (data.estimatedRiskUsd is number && data.estimatedRiskUsd >= 0 && data.estimatedRiskUsd <= 10000000))
+        && (!('estimatedRiskAccount' in data) || (data.estimatedRiskAccount is number && data.estimatedRiskAccount >= 0 && data.estimatedRiskAccount <= 100000000))
+        && (!('accountCurrency' in data) || data.accountCurrency in ['USD', 'EUR', 'GBP', 'ZAR', 'JPY'])
+        && (!('riskUsdAtMinLot' in data) || (data.riskUsdAtMinLot is number && data.riskUsdAtMinLot >= 0 && data.riskUsdAtMinLot <= 10000000))
+        && (!('riskAccountAtMinLot' in data) || (data.riskAccountAtMinLot is number && data.riskAccountAtMinLot >= 0 && data.riskAccountAtMinLot <= 100000000))
+        && (!('fxRateUsed' in data) || (data.fxRateUsed is number && data.fxRateUsed >= 0 && data.fxRateUsed <= 100000))
+        && (!('fxRatePair' in data) || (data.fxRatePair is string && data.fxRatePair.size() <= 16))
+        && (!('fxRateSource' in data) || (data.fxRateSource is string && data.fxRateSource.size() <= 120))
+        && (!('fxRateTimestamp' in data) || (data.fxRateTimestamp is string && data.fxRateTimestamp.size() <= 40))
+        && (!('conversionAvailable' in data) || data.conversionAvailable is bool)
+        && (!('contractSizeUsed' in data) || (data.contractSizeUsed is number && data.contractSizeUsed > 0 && data.contractSizeUsed <= 1000000))
+        && (!('minLotSizeUsed' in data) || (data.minLotSizeUsed is number && data.minLotSizeUsed > 0 && data.minLotSizeUsed <= 100))
+        && data.minLotCheckPassed is bool
+        && (!('minLotWarning' in data) || (data.minLotWarning is string && data.minLotWarning.size() <= 400))
+        && data.status in ['ACTIVE', 'EXECUTED', 'DISMISSED', 'EXPIRED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll([
+          'userId', 'instrument', 'marketCategory', 'orderType', 'direction',
+          'plannedEntry', 'actualEntry', 'stopLoss', 'lotSize', 'riskPercent',
+          'riskAmount', 'status', 'realizedPnL', 'rMultiple', 'setupQuality',
+          'notes', 'lessonsLearned', 'executedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'opportunityId', 'analysisId', 'instrument', 'marketCategory',
+          'orderType', 'direction', 'plannedEntry', 'actualEntry', 'stopLoss',
+          'tp1', 'tp2', 'tp3', 'actualExit', 'lotSize', 'riskPercent',
+          'riskAmount', 'status', 'realizedPnL', 'rMultiple', 'setupQuality',
+          'notes', 'lessonsLearned', 'executedAt', 'closedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == request.auth.uid
+        && (!('opportunityId' in data) || (data.opportunityId is string && data.opportunityId.size() <= 128))
+        && (!('analysisId' in data) || (data.analysisId is string && data.analysisId.size() <= 128))
+        && data.instrument is string && data.instrument.size() >= 1 && data.instrument.size() <= 24
+        && data.marketCategory in ['XAUUSD', 'FOREX', 'NAS100']
+        && data.orderType in ['BUY STOP', 'SELL STOP', 'BUY LIMIT', 'SELL LIMIT', 'MARKET']
+        && data.direction in ['LONG', 'SHORT']
+        && data.plannedEntry is number && data.plannedEntry > 0
+        && data.actualEntry is number && data.actualEntry > 0
+        && data.stopLoss is number && data.stopLoss > 0
+        && (!('tp1' in data) || (data.tp1 is number && data.tp1 > 0))
+        && (!('tp2' in data) || (data.tp2 is number && data.tp2 > 0))
+        && (!('tp3' in data) || (data.tp3 is number && data.tp3 > 0))
+        && (!('actualExit' in data) || (data.actualExit is number && data.actualExit > 0))
+        && data.lotSize is number && data.lotSize >= 0.001 && data.lotSize <= 1000
+        && data.riskPercent is number && data.riskPercent >= 0.05 && data.riskPercent <= 25
+        && data.riskAmount is number && data.riskAmount >= 0 && data.riskAmount <= 10000000
+        && data.status in ['OPEN', 'WIN', 'LOSS', 'BREAKEVEN', 'CANCELLED']
+        && data.realizedPnL is number && data.realizedPnL >= -10000000 && data.realizedPnL <= 10000000
+        && data.rMultiple is number && data.rMultiple >= -50 && data.rMultiple <= 100
+        && data.setupQuality in ['A+', 'A', 'B', 'MANUAL']
+        && data.notes is string && data.notes.size() <= 2000
+        && data.lessonsLearned is string && data.lessonsLearned.size() <= 2000
+        && data.executedAt is string && data.executedAt.size() >= 1 && data.executedAt.size() <= 40
+        && (!('closedAt' in data) || (data.closedAt is string && data.closedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles & Risk Preferences (Strictly Private / PII Isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'accountBalance', 'accountCurrency',
+          'defaultRiskPercent', 'brokerName', 'brokerAccountType',
+          'defaultMinLotSize', 'defaultMaxLotSize', 'defaultLotStep', 'xauContractSize',
+          'forexContractSize', 'nas100ContractSize', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 2. Multi-Timeframe Chart Analyses
+    match /analyses/{analysisId} {
+      allow get: if isSignedIn() && isValidId(analysisId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(analysisId)
+        && isValidAnalysis(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(analysisId) && existing().userId == request.auth.uid;
+    }
+
+    // 3. Ranked Trade Opportunities (Linked to Parent Analysis)
+    match /opportunities/{opportunityId} {
+      allow get: if isSignedIn() && isValidId(opportunityId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(opportunityId)
+        && isValidOpportunity(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (exists(/databases/$(database)/documents/analyses/$(incoming().analysisId))
+            && get(/databases/$(database)/documents/analyses/$(incoming().analysisId)).data.userId == request.auth.uid)
+          ||
+          (existsAfter(/databases/$(database)/documents/analyses/$(incoming().analysisId))
+            && getAfter(/databases/$(database)/documents/analyses/$(incoming().analysisId)).data.userId == request.auth.uid)
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(opportunityId)
+        && isValidOpportunity(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().analysisId == existing().analysisId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'ACTIVE'
+        && incoming().status in ['EXECUTED', 'DISMISSED', 'EXPIRED']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(opportunityId) && existing().userId == request.auth.uid;
+    }
+
+    // 4. Trading Journal Entries (Executed Trades)
+    match /journalEntries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidJournalEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidJournalEntry(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status == 'OPEN' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'actualEntry', 'actualExit', 'stopLoss', 'lotSize', 'riskPercent',
+            'riskAmount', 'status', 'realizedPnL', 'rMultiple', 'notes',
+            'lessonsLearned', 'closedAt', 'updatedAt'
+          ])) ||
+          (existing().status != 'OPEN' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'notes', 'lessonsLearned', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(entryId) && existing().userId == request.auth.uid;
+    }
+  }
+}

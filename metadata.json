@@ -1,0 +1,6 @@
+{
+  "name": "BUNNY FX",
+  "description": "AI-powered multi-timeframe trading intelligence, Smart Money Concepts chart analysis, precision risk sizing, and trading journal platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
